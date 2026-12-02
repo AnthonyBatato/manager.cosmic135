@@ -1,10 +1,19 @@
 from django import forms
+from django.conf import settings
 from django.core.exceptions import ValidationError
 
 from .models import Offer
 
 
 class OfferForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not settings.BOOKINGS_ENABLED:
+            self.fields.pop("destination_id")
+            self.fields["destination_type"].widget = forms.HiddenInput()
+            self.fields["destination_type"].disabled = True
+            self.initial["destination_type"] = "form"
+
     class Meta:
         model = Offer
         fields = [
@@ -69,7 +78,7 @@ class OfferForm(forms.ModelForm):
             and not cleaned.get("destination_url")
         ):
             self.add_error("destination_url", "Select a Cosmic Tools course / form ID or enter a registration form URL.")
-        if needs_next_step and cleaned.get("destination_type") == "booking" and not cleaned.get("destination_id"):
+        if settings.BOOKINGS_ENABLED and needs_next_step and cleaned.get("destination_type") == "booking" and not cleaned.get("destination_id"):
             self.add_error("destination_id", "Enter the booking type ID.")
         if (cleaned.get("registration_quantity") or 0) < 1:
             self.add_error("registration_quantity", "Create at least one participant registration link.")

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Payments" %} · Cosmic Launch{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div><h1>{% trans "Payments" %}</h1><p>{% trans "Captured Stripe payments, including payments outside Manager." %}</p></div>
+  <a class="button secondary" href="{% url 'payment_settings' %}">{% trans "Manage offers and Stripe settings" %}</a>
+</header>
+<section class="panel">
+  <div class="panel-heading">
+    {% if sync %}
+      <small>{% trans "Stripe synced through" %} {{ sync.synced_through|date:"Y-m-d H:i" }}</small>
+    {% else %}
+      <small>{% trans "Showing Manager checkout records. The Stripe account import has not completed." %}</small>
+    {% endif %}
+  </div>
+  <form class="panel-heading" method="get">
+    <div>
+      <label for="payment-search">{% trans "Search payments" %}</label>
+      <input id="payment-search" type="search" name="q" value="{{ search }}" placeholder="{% trans 'Email, offer, or Stripe ID' %}">
+      <label for="payment-mode">{% trans "Mode" %}</label>
+      <select id="payment-mode" name="mode">
+        <option value="live" {% if mode == 'live' %}selected{% endif %}>{% trans "Live" %}</option>
+        <option value="test" {% if mode == 'test' %}selected{% endif %}>{% trans "Test" %}</option>
+      </select>
+      <button type="submit" class="button secondary">{% trans "Search" %}</button>
+    </div>
+    <small>{{ history.paginator.count }} {% trans "payments" %}</small>
+  </form>
+  <div style="overflow-x:auto">
+    <table class="payment-history">
+      <thead><tr>
+        <th scope="col">{% trans "Stripe charge date" %}</th><th scope="col">{% trans "Customer" %}</th>
+        <th scope="col">{% trans "Campaign or description" %}</th><th scope="col">{% trans "Amount captured" %}</th>
+        <th scope="col">{% trans "Status" %}</th>
+      </tr></thead>
+      <tbody>
+        {% for charge in history %}
+        <tr>
+          <td>{{ charge.occurred_at|date:"Y-m-d H:i" }}<small><code>{{ charge.reference|default:"—" }}</code></small></td>
+          <td>{{ charge.checkout_name|default:"" }}<small>{{ charge.checkout_email|default:"—" }}</small></td>
+          <td>{{ charge.offer|default:"—" }}{% if charge.campaign %}<small>{{ charge.campaign }}</small>{% endif %}</td>
+          <td>{{ charge.currency|upper }} {{ charge.captured_display }}</td>
+          <td>{{ charge.status }}{% if charge.refunded %}<small>{{ charge.currency|upper }} {{ charge.refunded_display }} {% trans "refunded" %}</small>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">{% trans "No captured payments found." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if history.has_other_pages %}
+  <div class="panel-heading">
+    {% if history.has_previous %}<a href="?mode={{ mode }}&amp;q={{ search|urlencode }}&amp;page={{ history.previous_page_number }}">{% trans "Previous" %}</a>{% endif %}
+    <span>{{ history.number }} / {{ history.paginator.num_pages }}</span>
+    {% if history.has_next %}<a href="?mode={{ mode }}&amp;q={{ search|urlencode }}&amp;page={{ history.next_page_number }}">{% trans "Next" %}</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

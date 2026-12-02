@@ -1,14 +1,19 @@
 from celery import shared_task
+from django.conf import settings
 from django.utils import timezone
 from .models import Booking, SlotHold
 from .services import google_service
 
 @shared_task
 def clear_expired_slot_holds():
+    if not settings.BOOKINGS_ENABLED:
+        return 0
     return SlotHold.objects.filter(expires_at__lte=timezone.now()).delete()[0]
 
 @shared_task
 def reconcile_google_bookings():
+    if not settings.BOOKINGS_ENABLED:
+        return
     checked = cancelled = errors = 0
     bookings = Booking.objects.filter(
         status=Booking.STATUS_CONFIRMED,

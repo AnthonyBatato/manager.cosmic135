@@ -12,7 +12,7 @@ A private Django application for building and publishing landing pages, acceptin
 - Tracked SiteGiant/external checkout redirects without falsely treating clicks as payments.
 - Opaque continuation links and Celery-powered bilingual email sequences.
 - HMAC-signed Cosmic Tools registration completion callbacks.
-- Multi-host Google Calendar booking, round-robin assignment, cancellation, rescheduling and reconciliation.
+- Optional multi-host Google Calendar booking. Set `BOOKINGS_ENABLED=1` only for deployments that use it.
 - PostgreSQL, Redis, Celery, Celery Beat, Gunicorn, WhiteNoise and Docker Compose.
 
 ## First deployment
@@ -67,12 +67,17 @@ Add action markers to buttons or links:
 
 ```html
 <a data-lpm-action="checkout">Buy now</a>
-<a data-lpm-action="booking">Book a time</a>
 <a data-lpm-action="form">Register</a>
 <a data-lpm-action="external-checkout">SiteGiant checkout</a>
 ```
 
 Use a suffix for more than one action of a type, for example `data-lpm-action="checkout:premium"`. Each detected key must be mapped before publication.
+
+## Stripe payment history
+
+Open **Payments** to search captured payments. Manager checkout records appear immediately. With **Charges and Refunds** and **Events** set to **Read** on the live Stripe restricted key, the worker imports the configured live account's captured charges and checks for changes every 15 minutes. Test and live records are kept separate. The account import does not send emails, create registrations, or grant marketing consent.
+
+To run a full import on demand, run `python manage.py sync_stripe_payments --mode live` in the web container. Use `--mode test` to import the configured test account.
 
 ## Advertising tracking
 

@@ -41,7 +41,6 @@ def home(request):
         "visits": Visit.objects.count(),
         "payments": __import__("commerce.models", fromlist=["Payment"]).Payment.objects.count(),
         "pending": __import__("commerce.models", fromlist=["Journey"]).Journey.objects.filter(status="pending").count(),
-        "bookings": __import__("bookings.models", fromlist=["Booking"]).Booking.objects.filter(status="confirmed").count(),
     }
     pages = LandingPage.objects.annotate(visit_count=Count("visits"), click_count=Count("clicks", distinct=True)).order_by("-updated_at")[:6]
     return render(request, "dashboard.html", {"stats": stats, "pages": pages})
@@ -429,6 +428,8 @@ def action_redirect(request, page_slug, action_key):
     if action.action_type == ActionMapping.ACTION_CHECKOUT:
         return redirect("checkout_start", action_id=action.pk)
     if action.action_type == ActionMapping.ACTION_BOOKING:
+        if not settings.BOOKINGS_ENABLED:
+            raise Http404
         if action.target_id:
             return redirect("booking_start_id", booking_type_id=action.target_id)
         return redirect("booking_start", slug=action.target_url or action.key)

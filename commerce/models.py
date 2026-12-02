@@ -132,6 +132,25 @@ class StripeEvent(models.Model):
     error = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+class StripeCharge(models.Model):
+    """Account-wide payment history, independent of registration fulfilment."""
+    stripe_id = models.CharField(max_length=255, primary_key=True)
+    stripe_mode = models.CharField(max_length=8, db_index=True)
+    payment_intent_id = models.CharField(max_length=255, blank=True, db_index=True)
+    stripe_customer_id = models.CharField(max_length=255, blank=True)
+    email = models.EmailField(blank=True, db_index=True)
+    name = models.CharField(max_length=160, blank=True)
+    description = models.CharField(max_length=250, blank=True)
+    currency = models.CharField(max_length=3)
+    amount_captured = models.PositiveBigIntegerField()
+    amount_refunded = models.PositiveBigIntegerField()
+    charge_created_at = models.DateTimeField(db_index=True)
+    observed_at = models.DateTimeField()
+
+class StripeHistorySync(models.Model):
+    stripe_mode = models.CharField(max_length=8, primary_key=True)
+    synced_through = models.DateTimeField()
+
 class Journey(models.Model):
     STATUS_PENDING = "pending"
     STATUS_COMPLETED = "completed"

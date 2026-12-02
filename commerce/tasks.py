@@ -1,4 +1,5 @@
 from celery import shared_task
+from celery.utils.log import get_task_logger
 import json
 from urllib import error, parse, request
 from django.conf import settings
@@ -6,6 +7,19 @@ from django.utils import timezone
 import stripe
 from .models import AdConversionDelivery, Offer, StripeEvent
 from .services import process_checkout_event
+from .payment_history import stripe_key, sync_payment_history
+
+logger = get_task_logger(__name__)
+
+
+@shared_task(autoretry_for=(stripe.StripeError,), retry_backoff=True, max_retries=4)
+def sync_stripe_payment_history():
+    if not stripe_key("live"):
+        return
+    try:
+        return sync_payment_history("live")
+    except stripe.PermissionError:
+        logger.warning("Stripe payment history needs Charges and Refunds Read and Events Read.")
 
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=6)
 def process_stripe_event(self, event_pk):

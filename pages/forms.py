@@ -2,6 +2,7 @@ import json
 import re
 
 from django import forms
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from .models import ActionMapping, AdTrackingSettings, Domain, DomainRoute, LandingPage
 from commerce.models import Offer
@@ -46,12 +47,16 @@ class ActionMappingForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not settings.BOOKINGS_ENABLED:
+            field = self.fields["action_type"]
+            field.choices = [(value, label) for value, label in field.choices if value != ActionMapping.ACTION_BOOKING]
+            self.fields.pop("booking_type_id")
         self.fields["offer"].queryset = Offer.objects.filter(active=True).order_by("name")
         self.order_fields(["key", "label", "action_type", "offer", "booking_type_id", "target_url", "enabled"])
         if self.instance and self.instance.pk:
             if self.instance.action_type == ActionMapping.ACTION_CHECKOUT:
                 self.fields["offer"].initial = self.instance.target_id
-            elif self.instance.action_type == ActionMapping.ACTION_BOOKING:
+            elif settings.BOOKINGS_ENABLED and self.instance.action_type == ActionMapping.ACTION_BOOKING:
                 self.fields["booking_type_id"].initial = self.instance.target_id
 
     def clean(self):

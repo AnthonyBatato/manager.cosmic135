@@ -6,10 +6,14 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import stripe
 from django.conf import settings
 from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import BigIntegerField, CharField, Exists, F, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Cast, Coalesce
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from pages.models import ActionMapping, Domain, DomainRoute
@@ -17,7 +21,8 @@ from pages.services import render_builder, serve_file_path
 from pages.tracking import purchase_tracking_markup
 from users.auth import owner_required
 from .forms import OfferForm
-from .models import CheckoutAttempt, Journey, Offer, StripeEvent
+from .models import CheckoutAttempt, Journey, Offer, Payment, StripeCharge, StripeEvent, StripeHistorySync
+from .payment_history import format_stripe_amount
 from .tasks import process_stripe_event
 
 
@@ -107,6 +112,60 @@ def _custom_success_response(request, attempt, journey, payment, page):
         content_type="text/html; charset=utf-8",
         headers={"Content-Security-Policy": "frame-ancestors 'self' https://manager.cosmic135.com"},
     )
+
+
+@owner_required
+def payment_history(request):
+    if not request.is_manager_host:
+        raise Http404
+    mode = "test" if request.GET.get("mode") == "test" else "live"
+    payments = Payment.objects.filter(
+        attempt__stripe_mode=mode, source=Payment.SOURCE_STRIPE, amount_total__gt=0,
+    )
+    linked = payments.filter(
+        stripe_payment_intent_id=OuterRef("payment_intent_id"),
+    ).exclude(stripe_payment_intent_id="")
+    charges = StripeCharge.objects.filter(stripe_mode=mode)
+    stripe_rows = charges.annotate(
+        reference=F("stripe_id"), occurred_at=F("charge_created_at"),
+        charged=F("amount_captured"), refunded=F("amount_refunded"),
+        payment_status=Value(""),
+        campaign=Subquery(linked.values("attempt__page__name")[:1]),
+        offer=Coalesce(Subquery(linked.values("attempt__offer__name")[:1]), "description", output_field=CharField()),
+        checkout_email=Coalesce(Subquery(linked.values("attempt__customer__email")[:1]), "email"),
+        checkout_name=Coalesce(Subquery(linked.values("attempt__customer__name")[:1]), "name"),
+    )
+    manager_rows = payments.filter(
+        ~Exists(charges.filter(payment_intent_id=OuterRef("stripe_payment_intent_id")).exclude(payment_intent_id="")),
+    ).annotate(
+        reference=F("stripe_payment_intent_id"), occurred_at=F("paid_at"),
+        charged=Cast("amount_total", BigIntegerField()), refunded=Value(None, output_field=BigIntegerField()),
+        payment_status=F("status"), campaign=F("attempt__page__name"), offer=F("attempt__offer__name"),
+        checkout_email=F("attempt__customer__email"), checkout_name=F("attempt__customer__name"),
+    )
+    search = request.GET.get("q", "").strip()[:254]
+    if search:
+        matching = Q(checkout_email__icontains=search) | Q(offer__icontains=search) | Q(reference=search)
+        stripe_rows = stripe_rows.filter(matching | Q(payment_intent_id=search))
+        manager_rows = manager_rows.filter(matching)
+    fields = ("reference", "occurred_at", "checkout_email", "checkout_name", "campaign", "offer",
+              "currency", "charged", "refunded", "payment_status")
+    rows = stripe_rows.values(*fields).union(manager_rows.values(*fields), all=True).order_by("-occurred_at", "-reference")
+    history = Paginator(rows, 40).get_page(request.GET.get("page"))
+    for charge in history:
+        charge["captured_display"] = format_stripe_amount(charge["charged"], charge["currency"])
+        if charge["refunded"]:
+            charge["refunded_display"] = format_stripe_amount(charge["refunded"], charge["currency"])
+        if charge["payment_status"] == "refunded" or (charge["refunded"] and charge["refunded"] >= charge["charged"]):
+            charge["status"] = _("Refunded")
+        elif charge["refunded"]:
+            charge["status"] = _("Partially refunded")
+        else:
+            charge["status"] = _("Paid")
+    return render(request, "commerce/payment_history.html", {
+        "history": history, "mode": mode, "search": search,
+        "sync": StripeHistorySync.objects.filter(stripe_mode=mode).first(),
+    })
 
 
 @owner_required
@@ -331,6 +390,8 @@ def continue_journey(request, token):
     if journey.status == Journey.STATUS_COMPLETED:
         return render(request, "commerce/complete.html", {"journey": journey})
     if journey.destination_type == "booking" and journey.destination_id:
+        if not settings.BOOKINGS_ENABLED:
+            raise Http404
         return redirect("booking_with_journey", booking_type_id=journey.destination_id, journey_token=journey.token)
     registration_seats = list(journey.registration_seats.filter(link_status="ready").order_by("seat_number"))
     if len(registration_seats) > 1:

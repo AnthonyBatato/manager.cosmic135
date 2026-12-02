@@ -12,9 +12,9 @@
   <nav aria-label="Primary">
     <a class="nav-item" href="{% url 'home' %}"><span>⌂</span>{% trans "Overview" %}</a>
     <a class="nav-item" href="{% url 'page_list' %}"><span>▱</span>{% trans "Landing pages" %}</a>
-    {% if IS_OWNER %}<a class="nav-item" href="{% url 'payment_settings' %}"><span>＄</span>{% trans "Payments" %}</a>{% endif %}
+    {% if IS_OWNER %}<a class="nav-item" href="{% url 'payment_history' %}"><span>＄</span>{% trans "Payments" %}</a>{% endif %}
     <a class="nav-item" href="/admin/commerce/customer/"><span>◎</span>{% trans "Customers" %}</a>
-    <a class="nav-item" href="/admin/bookings/booking/"><span>◷</span>{% trans "Bookings" %}</a>
+    {% if BOOKINGS_ENABLED %}<a class="nav-item" href="/admin/bookings/booking/"><span>◷</span>{% trans "Bookings" %}</a>{% endif %}
     <a class="nav-item" href="/admin/automations/emaildelivery/"><span>✉</span>{% trans "Follow-ups" %}</a>
     {% if IS_OWNER %}<a class="nav-item" href="/admin/"><span>⚙</span>{% trans "Settings" %}</a>{% endif %}
   </nav>

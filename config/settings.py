@@ -116,17 +116,24 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_VISIBILITY_TIMEOUT = int(os.getenv("CELERY_VISIBILITY_TIMEOUT", "691200"))
 CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": CELERY_VISIBILITY_TIMEOUT}
 CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {"visibility_timeout": CELERY_VISIBILITY_TIMEOUT}
+BOOKINGS_ENABLED = os.getenv("BOOKINGS_ENABLED", "0") == "1"
 CELERY_BEAT_SCHEDULE = {
-    "clear-expired-booking-holds": {
-        "task": "bookings.tasks.clear_expired_slot_holds", "schedule": 300.0,
-    },
-    "reconcile-google-bookings": {
-        "task": "bookings.tasks.reconcile_google_bookings", "schedule": 900.0,
-    },
     "dispatch-pending-ad-conversions": {
         "task": "commerce.tasks.dispatch_pending_ad_conversions", "schedule": 300.0,
     },
+    "sync-stripe-payment-history": {
+        "task": "commerce.tasks.sync_stripe_payment_history", "schedule": 900.0,
+    },
 }
+if BOOKINGS_ENABLED:
+    CELERY_BEAT_SCHEDULE.update({
+        "clear-expired-booking-holds": {
+            "task": "bookings.tasks.clear_expired_slot_holds", "schedule": 300.0,
+        },
+        "reconcile-google-bookings": {
+            "task": "bookings.tasks.reconcile_google_bookings", "schedule": 900.0,
+        },
+    })
 
 MANAGER_HOST = os.getenv("MANAGER_HOST", "manager.cosmic135.com")
 PUBLIC_ROOT_HOST = os.getenv("PUBLIC_ROOT_HOST", "go.cosmic135.com")
