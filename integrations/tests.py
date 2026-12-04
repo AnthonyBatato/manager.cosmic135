@@ -126,6 +126,29 @@ class ManualPaymentApiTests(TestCase):
     def test_tools_api_rejects_unsigned_request(self):
         self.assertEqual(self.client.get(reverse("integration_manual_payments")).status_code, 401)
 
+    @patch("integrations.views.stripe.Price.retrieve")
+    @patch("integrations.tasks.provision_cosmic_tools_registration.delay")
+    def test_manual_only_offer_needs_no_stripe_price_or_landing_page(self, provision, retrieve_price):
+        offer = Offer.objects.create(
+            name="2027 Live Duo", manual_only=True, cosmic_tools_course_id=42,
+            registration_quantity=2, post_payment_email=Offer.EMAIL_BOTH,
+        )
+        self.assertIn(offer.pk, [row["id"] for row in self.signed_request().json()["offers"]])
+        payload = {
+            "offer_id": offer.pk, "customer_name": "Buyer", "customer_email": "buyer@example.com",
+            "submission_token": "64deaf35-8f26-41d3-b5c6-ed50ed519666",
+        }
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.signed_request("post", payload)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.signed_request("post", payload).status_code, 200)
+        journey = Journey.objects.get()
+        self.assertEqual(journey.registration_quantity, 2)
+        self.assertEqual(journey.payment.source, Payment.SOURCE_MANUAL)
+        self.assertIsNone(journey.payment.attempt.page_id)
+        retrieve_price.assert_not_called()
+        provision.assert_called_once_with(journey.pk)
+
 class CosmicToolsProvisioningTests(TestCase):
     def setUp(self):
         page = LandingPage.objects.create(name="Course page", slug="course-page")

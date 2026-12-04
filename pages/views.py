@@ -39,7 +39,9 @@ def home(request):
         "pages": LandingPage.objects.count(),
         "published": LandingPage.objects.filter(is_published=True).count(),
         "visits": Visit.objects.count(),
-        "payments": __import__("commerce.models", fromlist=["Payment"]).Payment.objects.count(),
+        "payments": __import__("commerce.models", fromlist=["Payment"]).Payment.objects.filter(
+            source="stripe", status="paid", attempt__stripe_mode=settings.STRIPE_MODE,
+        ).count(),
         "pending": __import__("commerce.models", fromlist=["Journey"]).Journey.objects.filter(status="pending").count(),
     }
     pages = LandingPage.objects.annotate(visit_count=Count("visits"), click_count=Count("clicks", distinct=True)).order_by("-updated_at")[:6]

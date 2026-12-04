@@ -249,7 +249,7 @@ def tw_live_sold_out_preview(request):
 
 def checkout_start(request, action_id):
     action = get_object_or_404(ActionMapping.objects.select_related("page"), pk=action_id, action_type=ActionMapping.ACTION_CHECKOUT, enabled=True)
-    offer = get_object_or_404(Offer, pk=action.target_id, active=True)
+    offer = get_object_or_404(Offer, pk=action.target_id, active=True, manual_only=False)
     now = timezone.now()
     if offer.sales_start_at and now < offer.sales_start_at:
         return render(request, "commerce/offer_unavailable.html", {

@@ -96,7 +96,7 @@ def manual_payments(request):
         ).order_by("name")
         offers = [
             offer for offer in offer_queryset
-            if offer.stripe_price_for_mode(settings.STRIPE_MODE)
+            if offer.manual_only or offer.stripe_price_for_mode(settings.STRIPE_MODE)
         ]
         return JsonResponse({
             "offers": [
@@ -121,21 +121,26 @@ def manual_payments(request):
         if not customer_name or len(customer_name) > 160 or len(customer_phone) > 40:
             raise ValueError("Invalid customer details")
         validate_email(customer_email)
-        offer = Offer.objects.get(pk=offer_id, active=True, cosmic_tools_course_id__isnull=False)
+        offer = Offer.objects.get(
+            pk=offer_id, active=True, cosmic_tools_course_id__isnull=False,
+            post_payment_email__in=[Offer.EMAIL_REGISTRATION, Offer.EMAIL_BOTH],
+        )
     except (KeyError, TypeError, ValueError, ValidationError, json.JSONDecodeError, Offer.DoesNotExist):
         return JsonResponse({"error": "Invalid manual payment payload"}, status=400)
 
-    price_id = offer.stripe_price_for_mode(settings.STRIPE_MODE)
-    if not settings.STRIPE_SECRET_KEY or not price_id:
-        return JsonResponse({"error": "The selected offer is not configured for the active Stripe mode."}, status=409)
-    try:
-        stripe.api_key = settings.STRIPE_SECRET_KEY
-        stripe_price = stripe.Price.retrieve(price_id)
-        amount_minor = int(stripe_price.unit_amount)
-        if amount_minor <= 0:
-            raise ValueError("Stripe Price has no fixed positive amount")
-    except (stripe.StripeError, TypeError, ValueError, AttributeError):
-        return JsonResponse({"error": "Could not read the selected offer amount from Stripe."}, status=502)
+    amount_minor = 0
+    if not offer.manual_only:
+        price_id = offer.stripe_price_for_mode(settings.STRIPE_MODE)
+        if not settings.STRIPE_SECRET_KEY or not price_id:
+            return JsonResponse({"error": "The selected offer is not configured for the active Stripe mode."}, status=409)
+        try:
+            stripe.api_key = settings.STRIPE_SECRET_KEY
+            stripe_price = stripe.Price.retrieve(price_id)
+            amount_minor = int(stripe_price.unit_amount)
+            if amount_minor <= 0:
+                raise ValueError("Stripe Price has no fixed positive amount")
+        except (stripe.StripeError, TypeError, ValueError, AttributeError):
+            return JsonResponse({"error": "Could not read the selected offer amount from Stripe."}, status=502)
 
     try:
         journey, created = create_manual_payment(

@@ -17,7 +17,7 @@ class OfferForm(forms.ModelForm):
     class Meta:
         model = Offer
         fields = [
-            "name", "currency", "stripe_test_price_id", "stripe_live_price_id",
+            "name", "currency", "manual_only", "stripe_test_price_id", "stripe_live_price_id",
             "stripe_payment_description",
             "stripe_test_payment_link_id", "stripe_test_payment_link_url",
             "stripe_live_payment_link_id", "stripe_live_payment_link_url",
@@ -66,7 +66,12 @@ class OfferForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        if not (cleaned.get("stripe_test_price_id") or cleaned.get("stripe_live_price_id")):
+        if cleaned.get("manual_only"):
+            if not cleaned.get("cosmic_tools_course_id"):
+                self.add_error("cosmic_tools_course_id", "Choose the Cosmic Tools form for this manual offer.")
+            if cleaned.get("post_payment_email") != Offer.EMAIL_BOTH:
+                self.add_error("post_payment_email", "Choose the combined payment confirmation and registration email.")
+        elif not (cleaned.get("stripe_test_price_id") or cleaned.get("stripe_live_price_id")):
             raise ValidationError("Add at least one Stripe Price ID.")
         needs_next_step = cleaned.get("post_payment_email") in {
             Offer.EMAIL_REGISTRATION, Offer.EMAIL_BOTH,

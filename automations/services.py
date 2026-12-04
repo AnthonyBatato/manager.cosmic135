@@ -5,7 +5,8 @@ from .models import EmailDelivery, EmailTemplate, ReminderStep
 
 def schedule_journey_emails(journey):
     now = timezone.now()
-    email_mode = journey.payment.attempt.offer.post_payment_email
+    offer = journey.payment.attempt.offer
+    email_mode = offer.post_payment_email
     # Registration modes use one combined email: payment confirmation plus the
     # customer-specific next-step link. Selecting a single template also keeps
     # duplicate active templates from producing duplicate customer emails.
@@ -20,7 +21,7 @@ def schedule_journey_emails(journey):
         )
         if created:
             transaction.on_commit(lambda pk=delivery.pk: _dispatch(pk, now))
-    if email_mode == "confirmation":
+    if email_mode == "confirmation" or offer.manual_only:
         return
     for step in ReminderStep.objects.filter(active=True, template__active=True).select_related("template"):
         scheduled = now + timedelta(hours=step.delay_hours)

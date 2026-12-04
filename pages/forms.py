@@ -51,7 +51,7 @@ class ActionMappingForm(forms.ModelForm):
             field = self.fields["action_type"]
             field.choices = [(value, label) for value, label in field.choices if value != ActionMapping.ACTION_BOOKING]
             self.fields.pop("booking_type_id")
-        self.fields["offer"].queryset = Offer.objects.filter(active=True).order_by("name")
+        self.fields["offer"].queryset = Offer.objects.filter(active=True, manual_only=False).order_by("name")
         self.order_fields(["key", "label", "action_type", "offer", "booking_type_id", "target_url", "enabled"])
         if self.instance and self.instance.pk:
             if self.instance.action_type == ActionMapping.ACTION_CHECKOUT:

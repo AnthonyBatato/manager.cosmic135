@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from pages.models import ActionMapping
-from .models import CheckoutAttempt, Customer, Journey, Payment, StripeEvent
+from .models import CheckoutAttempt, Customer, Journey, Offer, Payment, StripeEvent
 
 def _event_payment_intent(event):
     obj = event.payload.get("data", {}).get("object", {})
@@ -52,6 +52,7 @@ def _mark_refunded(payment):
 @transaction.atomic
 def create_manual_payment(*, offer, customer_name, customer_email, customer_phone, amount_total, submission_token, note=""):
     """Create the same journey as a paid Stripe checkout without fabricating a Stripe event."""
+    offer = Offer.objects.select_for_update().get(pk=offer.pk)
     manual_reference = f"manual_{submission_token}"
     existing_attempt = CheckoutAttempt.objects.select_for_update().filter(
         stripe_session_id=manual_reference,
@@ -59,14 +60,16 @@ def create_manual_payment(*, offer, customer_name, customer_email, customer_phon
     if existing_attempt:
         return Journey.objects.get(payment__attempt=existing_attempt), False
 
-    action = ActionMapping.objects.select_related("page", "page__published_version").filter(
-        action_type=ActionMapping.ACTION_CHECKOUT,
-        target_id=offer.pk,
-        enabled=True,
-        page__is_published=True,
-    ).order_by("pk").first()
-    if not action:
-        raise ValueError("This offer is not mapped to an enabled checkout action on a published landing page.")
+    action = None
+    if not offer.manual_only:
+        action = ActionMapping.objects.select_related("page", "page__published_version").filter(
+            action_type=ActionMapping.ACTION_CHECKOUT,
+            target_id=offer.pk,
+            enabled=True,
+            page__is_published=True,
+        ).order_by("pk").first()
+        if not action:
+            raise ValueError("This offer is not mapped to an enabled checkout action on a published landing page.")
 
     email = customer_email.strip().lower()
     customer, created_customer = Customer.objects.get_or_create(
@@ -85,8 +88,8 @@ def create_manual_payment(*, offer, customer_name, customer_email, customer_phon
             customer.save(update_fields=[*changed, "updated_at"])
 
     attempt = CheckoutAttempt.objects.create(
-        page=action.page,
-        page_version=action.page.published_version,
+        page=action.page if action else None,
+        page_version=action.page.published_version if action else None,
         action=action,
         offer=offer,
         customer=customer,

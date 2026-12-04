@@ -17,6 +17,10 @@ class Offer(models.Model):
         (EMAIL_BOTH, "Payment confirmation + registration (one email)"),
     ]
     name = models.CharField(max_length=160)
+    manual_only = models.BooleanField(
+        default=False,
+        help_text="Use for orders verified by staff outside Manager checkout. No Stripe Price is required.",
+    )
     stripe_price_id = models.CharField(max_length=120, blank=True)
     stripe_test_price_id = models.CharField(max_length=120, blank=True)
     stripe_live_price_id = models.CharField(max_length=120, blank=True)
@@ -93,8 +97,8 @@ class CheckoutAttempt(models.Model):
     STATUS_PAID = "paid"
     STATUS_FAILED = "failed"
     STATUS_EXPIRED = "expired"
-    page = models.ForeignKey("pages.LandingPage", on_delete=models.CASCADE)
-    action = models.ForeignKey("pages.ActionMapping", on_delete=models.CASCADE)
+    page = models.ForeignKey("pages.LandingPage", on_delete=models.CASCADE, null=True, blank=True)
+    action = models.ForeignKey("pages.ActionMapping", on_delete=models.CASCADE, null=True, blank=True)
     offer = models.ForeignKey(Offer, on_delete=models.PROTECT)
     page_version = models.ForeignKey("pages.PageVersion", null=True, blank=True, on_delete=models.SET_NULL)
     customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL)
