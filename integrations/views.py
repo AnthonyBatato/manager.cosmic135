@@ -90,25 +90,28 @@ def manual_payments(request):
 
     if request.method == "GET":
         offer_queryset = Offer.objects.filter(
-            active=True,
             cosmic_tools_course_id__isnull=False,
             post_payment_email__in=[Offer.EMAIL_REGISTRATION, Offer.EMAIL_BOTH],
         ).order_by("name")
-        offers = [
-            offer for offer in offer_queryset
-            if offer.manual_only or offer.stripe_price_for_mode(settings.STRIPE_MODE)
-        ]
+        offers = []
+        staged_offers = []
+        for offer in offer_queryset:
+            if not offer.manual_only and (not offer.active or not offer.stripe_price_for_mode(settings.STRIPE_MODE)):
+                continue
+            item = {
+                "id": offer.pk,
+                "name": offer.name,
+                "course_id": offer.cosmic_tools_course_id,
+                "registration_quantity": offer.registration_quantity,
+                "currency": offer.currency.upper(),
+            }
+            if offer.active:
+                offers.append(item)
+            else:
+                staged_offers.append(item)
         return JsonResponse({
-            "offers": [
-                {
-                    "id": offer.pk,
-                    "name": offer.name,
-                    "course_id": offer.cosmic_tools_course_id,
-                    "registration_quantity": offer.registration_quantity,
-                    "currency": offer.currency.upper(),
-                }
-                for offer in offers
-            ],
+            "offers": offers,
+            "staged_offers": staged_offers,
         })
 
     try:

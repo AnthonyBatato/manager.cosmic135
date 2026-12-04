@@ -126,6 +126,15 @@ class ManualPaymentApiTests(TestCase):
     def test_tools_api_rejects_unsigned_request(self):
         self.assertEqual(self.client.get(reverse("integration_manual_payments")).status_code, 401)
 
+    def test_inactive_manual_offer_is_reported_separately(self):
+        draft = Offer.objects.create(
+            name="2027 Live Solo", manual_only=True, active=False,
+            cosmic_tools_course_id=42, post_payment_email=Offer.EMAIL_BOTH,
+        )
+        response = self.signed_request().json()
+        self.assertNotIn(draft.pk, [offer["id"] for offer in response["offers"]])
+        self.assertEqual([offer["id"] for offer in response["staged_offers"]], [draft.pk])
+
     @patch("integrations.views.stripe.Price.retrieve")
     @patch("integrations.tasks.provision_cosmic_tools_registration.delay")
     def test_manual_only_offer_needs_no_stripe_price_or_landing_page(self, provision, retrieve_price):
