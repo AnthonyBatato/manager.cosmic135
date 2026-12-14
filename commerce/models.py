@@ -24,6 +24,8 @@ class Offer(models.Model):
     stripe_price_id = models.CharField(max_length=120, blank=True)
     stripe_test_price_id = models.CharField(max_length=120, blank=True)
     stripe_live_price_id = models.CharField(max_length=120, blank=True)
+    stripe_test_tax_rate_id = models.CharField(max_length=120, blank=True)
+    stripe_live_tax_rate_id = models.CharField(max_length=120, blank=True)
     stripe_payment_description = models.CharField(
         max_length=250,
         blank=True,
@@ -80,6 +82,10 @@ class Offer(models.Model):
         if mode == "live":
             return self.stripe_live_payment_link_url
         return self.stripe_test_payment_link_url
+    def stripe_tax_rate_for_mode(self, mode):
+        if mode == "live":
+            return self.stripe_live_tax_rate_id
+        return self.stripe_test_tax_rate_id
     def __str__(self): return self.name
 
 class Customer(models.Model):

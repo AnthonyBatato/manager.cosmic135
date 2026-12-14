@@ -91,7 +91,8 @@ def _custom_success_response(request, attempt, journey, payment, page):
             count=1,
             flags=re.I,
         )
-    actions = _registration_actions(journey)
+    standalone = re.search(r'<body\b[^>]*\bdata-lpm-thank-you=["\']standalone["\']', source, re.I)
+    actions = "" if standalone else _registration_actions(journey)
     slot = re.compile(
         r'(<(?:div|section|nav)\b[^>]*data-lpm-slot=["\']registration-actions["\'][^>]*>)',
         re.I,
@@ -301,9 +302,12 @@ def checkout_start(request, action_id):
     payment_intent_data = {"metadata": {"attempt_id": str(attempt.pk), "offer_id": str(offer.pk)}}
     if offer.stripe_payment_description:
         payment_intent_data["description"] = offer.stripe_payment_description
+    line_item = {"price": price_id, "quantity": 1}
+    if tax_rate_id := offer.stripe_tax_rate_for_mode(settings.STRIPE_MODE):
+        line_item["tax_rates"] = [tax_rate_id]
     session = stripe.checkout.Session.create(
         mode="payment",
-        line_items=[{"price": price_id, "quantity": 1}],
+        line_items=[line_item],
         customer_creation="always",
         name_collection={"individual": {"enabled": True, "optional": False}},
         phone_number_collection={"enabled": True},

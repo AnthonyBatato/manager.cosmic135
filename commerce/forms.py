@@ -18,6 +18,7 @@ class OfferForm(forms.ModelForm):
         model = Offer
         fields = [
             "name", "currency", "manual_only", "stripe_test_price_id", "stripe_live_price_id",
+            "stripe_test_tax_rate_id", "stripe_live_tax_rate_id",
             "stripe_payment_description",
             "stripe_test_payment_link_id", "stripe_test_payment_link_url",
             "stripe_live_payment_link_id", "stripe_live_payment_link_url",
@@ -32,6 +33,8 @@ class OfferForm(forms.ModelForm):
         labels = {
             "stripe_test_price_id": "Stripe sandbox Price ID",
             "stripe_live_price_id": "Stripe live Price ID",
+            "stripe_test_tax_rate_id": "Stripe sandbox tax rate ID",
+            "stripe_live_tax_rate_id": "Stripe live tax rate ID",
             "destination_id": "Booking type ID",
             "cosmic_tools_course_id": "Cosmic Tools course / form ID",
             "registration_quantity": "Participant registration links",
@@ -73,6 +76,13 @@ class OfferForm(forms.ModelForm):
                 self.add_error("post_payment_email", "Choose the combined payment confirmation and registration email.")
         elif not (cleaned.get("stripe_test_price_id") or cleaned.get("stripe_live_price_id")):
             raise ValidationError("Add at least one Stripe Price ID.")
+        for mode in ("test", "live"):
+            tax_field = f"stripe_{mode}_tax_rate_id"
+            tax_rate_id = cleaned.get(tax_field)
+            if tax_rate_id and not tax_rate_id.startswith("txr_"):
+                self.add_error(tax_field, "Enter a Stripe tax rate ID starting with txr_.")
+            elif tax_rate_id and cleaned.get(f"stripe_{mode}_payment_link_url"):
+                self.add_error(tax_field, "Set taxes on the Stripe Payment Link or use Manager checkout.")
         needs_next_step = cleaned.get("post_payment_email") in {
             Offer.EMAIL_REGISTRATION, Offer.EMAIL_BOTH,
         }

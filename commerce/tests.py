@@ -361,6 +361,21 @@ class StripeCheckoutFlowTests(TestCase):
 
     @override_settings(STRIPE_MODE="test", STRIPE_SECRET_KEY="sk_test_private")
     @patch("commerce.views.stripe.checkout.Session.create")
+    def test_checkout_applies_only_the_tax_rate_for_the_current_mode(self, create_session):
+        create_session.return_value = SimpleNamespace(id="cs_test_tax", url="https://checkout.stripe.test/session")
+        self.offer.stripe_test_tax_rate_id = "txr_sandbox"
+        self.offer.stripe_live_tax_rate_id = "txr_live"
+        self.offer.save(update_fields=["stripe_test_tax_rate_id", "stripe_live_tax_rate_id"])
+
+        response = self.client.get(reverse("checkout_start", args=[self.action.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(create_session.call_args.kwargs["line_items"], [
+            {"price": "price_test_course", "quantity": 1, "tax_rates": ["txr_sandbox"]},
+        ])
+
+    @override_settings(STRIPE_MODE="test", STRIPE_SECRET_KEY="sk_test_private")
+    @patch("commerce.views.stripe.checkout.Session.create")
     def test_checkout_passes_offer_payment_description_and_keeps_metadata(self, create_session):
         create_session.return_value = SimpleNamespace(id="cs_test_described", url="https://checkout.stripe.test/session")
         self.offer.stripe_payment_description = "數字解碼 × 數靈啟示牌工作坊 (2人)"
